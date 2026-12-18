@@ -13,7 +13,7 @@ Open `index.html` in any browser. No build step.
 ## Controls
 
 - Space, Enter or click: advance the dialogue
-- 1, 2, 3 or click: pick a reply
+- 1, 2, 3 or click: pick a reply (arrow keys move between replies)
 
 ## Writing dialogue
 

@@ -182,14 +182,14 @@ function render() {
 }
 function typeLine(full) {
   clearInterval(typeTimer); S.typing = true; S.full = full; let i = 0; $("text").textContent = "";
-  typeTimer = setInterval(() => { i++; $("text").textContent = full.slice(0, i); if (i >= full.length) finishLine(); }, 28);
+  typeTimer = setInterval(() => { i++; $("text").textContent = full.slice(0, i); if (full[i-1] !== " " && i % 2) sfxKey(0.3); if (i >= full.length) finishLine(); }, 28);
 }
 function finishLine() {
   clearInterval(typeTimer); S.typing = false; $("text").textContent = S.full;
   const n = DIALOGUE[S.node], last = S.line >= n.lines.length - 1;
   if (last && n.choices) {
-    $("choices").innerHTML = n.choices.map((ch, i) => `<li><button data-i="${i}">${i+1}. ${ch.text}</button></li>`).join("");
-    $("choices").querySelector("button").focus();
+    lastHover = null; $("choices").innerHTML = n.choices.map((ch, i) => `<li><button data-i="${i}">${i+1}. ${ch.text}</button></li>`).join("");
+    lastHover = $("choices").querySelector("button"); lastHover.focus();
   } else $("hint").hidden = false;
 }
 function advance() {
@@ -202,11 +202,16 @@ function advance() {
 function go(id) { S.node = id; S.line = 0; render(); }
 function choose(i) { const ch = DIALOGUE[S.node].choices?.[i]; if (ch && !S.typing) go(ch.next); }
 
-$("choices").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { e.stopPropagation(); choose(+b.dataset.i); } });
+$("choices").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { e.stopPropagation(); sfxTick(1.6, 0.7); sfxKey(0.6); choose(+b.dataset.i); } });
+let lastHover = null;
+const hoverTick = e => { const b = e.target.closest?.("button"); if (b && b !== lastHover) { lastHover = b; sfxTick(0.8); } };
+$("choices").addEventListener("pointerover", hoverTick);
+$("choices").addEventListener("focusin", hoverTick);
 $("box").addEventListener("click", advance);
 addEventListener("keydown", e => {
   if (!started) return;
-  if (/^[1-9]$/.test(e.key)) choose(+e.key - 1);
+  if (/^[1-9]$/.test(e.key)) { if (DIALOGUE[S.node].choices?.[+e.key-1] && !S.typing) { sfxTick(1.6, 0.7); sfxKey(0.6); } choose(+e.key - 1); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { const bs = [...$("choices").querySelectorAll("button")]; if (bs.length) { e.preventDefault(); const k = bs.indexOf(document.activeElement); bs[(k + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length].focus(); } }
   else if (e.key === " " || (e.key === "Enter" && !e.target.closest?.("button"))) { e.preventDefault(); advance(); }
 });
 
@@ -218,16 +223,24 @@ const TITLE_LINES = ["> UPLINK TERMINAL v0.1", "> handshake ........ OK", "> sig
 let started = false, phase = "off", AC = null, hum = null;
 const GLYPHS = "!<>-_\\/[]{}=+*^?#01";
 
-function sfxKey() { // short filtered noise burst, slightly random pitch
+function sfxKey(vol = 1) { // short filtered noise burst, slightly random pitch
   if (!AC) return;
   const t = AC.currentTime, len = 0.035, buf = AC.createBuffer(1, AC.sampleRate*len, AC.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/d.length, 4);
   const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
   src.buffer = buf; f.type = "bandpass"; f.frequency.value = 1800 + Math.random()*1400; f.Q.value = 1.2;
-  g.gain.value = 0.5; src.connect(f).connect(g).connect(AC.destination); src.start(t);
+  g.gain.value = 0.5*vol; src.connect(f).connect(g).connect(AC.destination); src.start(t);
   const o = AC.createOscillator(), og = AC.createGain(); // tiny low thunk
-  o.frequency.setValueAtTime(140 + Math.random()*40, t); og.gain.setValueAtTime(0.12, t); og.gain.exponentialRampToValueAtTime(0.001, t+0.05);
+  o.frequency.setValueAtTime(140 + Math.random()*40, t); og.gain.setValueAtTime(0.12*vol, t); og.gain.exponentialRampToValueAtTime(0.001, t+0.05);
   o.connect(og).connect(AC.destination); o.start(t); o.stop(t+0.06);
+}
+function sfxTick(vol = 1, pitch = 1) { // crisp click for menu hover/select
+  if (!AC) return;
+  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter();
+  o.type = "square"; o.frequency.setValueAtTime(2400*pitch, t); o.frequency.exponentialRampToValueAtTime(900*pitch, t+0.025);
+  f.type = "highpass"; f.frequency.value = 700;
+  g.gain.setValueAtTime(0.06*vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t+0.03);
+  o.connect(f).connect(g).connect(AC.destination); o.start(t); o.stop(t+0.035);
 }
 function sfxPowerOn() {
   if (!AC) return;

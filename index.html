@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uplink dialogue prototype</title>
+<meta name="claude:search" content="A playable prototype of a text-based game's radio-call dialogue screen. Two placeholder character portraits talk through dialogue boxes, with a spinning green neon wireframe globe between them and numbered reply choices. Green monochrome terminal look, like a sci-fi comms screen or a visual novel conversation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#020805;--ink:#b8ffd0;--neon:#39ff88;--dim:#1c6b3e;--line:rgba(57,255,136,.45)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(ellipse at 50% 30%,#06301a 0%,var(--bg) 70%);color:var(--ink);font:17px/1.5 "Share Tech Mono",ui-monospace,monospace;overflow:hidden;display:grid;place-items:center}
+#screen{position:relative;width:min(960px,100vw);height:min(640px,100vh);padding:16px;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:16px}
+#screen::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+#top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:12px;border:1px solid var(--line);padding:10px;box-shadow:0 0 18px rgba(57,255,136,.12) inset}
+.panel{position:relative;border:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;transition:filter .25s,opacity .25s}
+.panel canvas{flex:1;width:100%;height:100%;display:block}
+.panel .tag{padding:4px 8px;border-top:1px solid var(--line);font-size:14px;color:var(--neon);display:flex;justify-content:space-between}
+.panel.quiet{opacity:.45;filter:saturate(.4)}
+.panel.talk{box-shadow:0 0 14px rgba(57,255,136,.45)}
+#mid{position:relative;border:1px solid var(--line);display:flex;flex-direction:column}
+#globe{flex:1;width:100%;height:100%;display:block}
+#freq{border-top:1px solid var(--line);padding:4px 8px;font-size:14px;display:flex;justify-content:space-between;color:var(--neon)}
+#box{position:relative;border:1px solid var(--line);min-height:190px;padding:18px 22px;background:rgba(0,20,10,.55);box-shadow:0 0 18px rgba(57,255,136,.1) inset}
+#who{color:var(--neon);font-size:15px;margin-bottom:6px}
+#text{font-size:20px;min-height:3em;white-space:pre-wrap;text-shadow:0 0 6px rgba(57,255,136,.5)}
+#choices{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}
+#choices button{all:unset;cursor:pointer;display:block;width:100%;padding:6px 10px;color:var(--ink);border:1px solid transparent;font-size:17px}
+#choices button:hover,#choices button:focus-visible{border-color:var(--neon);color:#fff;background:rgba(57,255,136,.08)}
+#hint{position:absolute;right:14px;bottom:8px;font-size:13px;color:var(--dim);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+@media(max-width:620px){#screen{height:100vh}#top{grid-template-columns:1fr 1.2fr 1fr;padding:6px;gap:6px}#text{font-size:17px}.panel .tag,#freq{font-size:13px}}
+@media(prefers-reduced-motion:reduce){#hint{animation:none}}
+</style>
+</head>
+<body>
+<div id="screen">
+  <div id="top">
+    <div class="panel" id="pL"><canvas id="cL"></canvas><div class="tag"><span id="nL"></span><span>L</span></div></div>
+    <div id="mid"><canvas id="globe"></canvas><div id="freq"><span>UPLINK</span><span id="fq">CH 07.44</span></div></div>
+    <div class="panel" id="pR"><canvas id="cR"></canvas><div class="tag"><span>R</span><span id="nR"></span></div></div>
+  </div>
+  <div id="box">
+    <div id="who"></div>
+    <div id="text"></div>
+    <ul id="choices"></ul>
+    <div id="hint">▼ SPACE / CLICK</div>
+  </div>
+</div>
+<script>
+{
+// ---------- Characters (placeholders) ----------
+const CHARS = {
+  vesna:  { name: "VESNA",   side: "L", seed: 1 },
+  kestrel:{ name: "KESTREL", side: "R", seed: 2 }
+};
+
+// ---------- Dialogue data: edit this to write the story ----------
+// Each node: who speaks, lines of text, then either next or choices.
+const DIALOGUE = {
+  start: { who: "vesna", lines: ["Kestrel, do you read me? Signal's thin out there.", "Talk to me."],
+    choices: [
+      { text: "Loud and clear, Vesna.", next: "clear" },
+      { text: "Barely. There's static on every band.", next: "static" },
+      { text: "...", next: "silent" }
+    ]},
+  clear:  { who: "kestrel", lines: ["Loud and clear. I'm at the relay tower, east face."], next: "brief" },
+  static: { who: "kestrel", lines: ["Barely. Something's chewing through the frequencies."], next: "staticReply" },
+  staticReply: { who: "vesna", lines: ["That's the grid waking up. We don't have long."], next: "brief" },
+  silent: { who: "vesna", lines: ["Kestrel? ...Tap the mic twice if you can hear me."], next: "silent2" },
+  silent2:{ who: "kestrel", lines: ["*click* *click* ...Sorry. Had company. I'm clear now."], next: "brief" },
+  brief:  { who: "vesna", lines: ["Look at the globe feed. Every node going green is a city we've lost contact with.", "Your job: get inside the tower and cut the uplink before it spreads."],
+    choices: [
+      { text: "How do I get in?", next: "howIn" },
+      { text: "Who's behind this?", next: "who" }
+    ]},
+  howIn:  { who: "vesna", lines: ["Maintenance hatch, north side. The lock runs on an old keypad. I'll feed you the code when you're there."], next: "end" },
+  who:    { who: "vesna", lines: ["Not on an open channel. Get inside first, then we talk."], next: "end" },
+  end:    { who: "kestrel", lines: ["Understood. Going quiet. Kestrel out."], choices: [{ text: "[ Restart call ]", next: "start" }] }
+};
+
+// ---------- Portrait placeholders ----------
+function drawPortrait(cv, seed, speaking, t) {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width*d) || cv.height !== Math.round(r.height*d)) { cv.width = Math.round(r.width*d); cv.height = Math.round(r.height*d); }
+  const g = cv.getContext("2d"), w = cv.width, h = cv.height;
+  g.fillStyle = "#03140b"; g.fillRect(0,0,w,h);
+  const cx = w/2, mouth = speaking ? Math.abs(Math.sin(t*0.018))*h*0.025 : 0;
+  g.fillStyle = "#0f4a2a"; g.strokeStyle = "#39ff88"; g.lineWidth = 2*d;
+  // shoulders
+  g.beginPath(); g.ellipse(cx, h*1.02, w*0.46, h*0.32, 0, Math.PI, 0); g.fill(); g.stroke();
+  // head
+  g.beginPath(); g.ellipse(cx, h*0.42, w*0.22, h*0.24, 0, 0, Math.PI*2); g.fill(); g.stroke();
+  // features vary by seed
+  g.fillStyle = "#39ff88";
+  if (seed === 1) { // visor-style glasses
+    g.fillRect(cx - w*0.15, h*0.38, w*0.3, h*0.035);
+  } else { // headband + eyes
+    g.fillRect(cx - w*0.22, h*0.27, w*0.44, h*0.03);
+    g.fillRect(cx - w*0.1, h*0.4, w*0.05, h*0.02); g.fillRect(cx + w*0.05, h*0.4, w*0.05, h*0.02);
+  }
+  g.fillRect(cx - w*0.05, h*0.52, w*0.1, h*0.01 + mouth);
+  // "PLACEHOLDER" stamp and noise
+  g.font = `${11*d}px "Share Tech Mono",monospace`; g.fillStyle = "rgba(57,255,136,.45)";
+  g.fillText("PLACEHOLDER", 6*d, 14*d);
+  for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(57,255,136,${Math.random()*0.08})`; g.fillRect(Math.random()*w, Math.random()*h, w, 1*d); }
+}
+
+// ---------- Wireframe globe ----------
+const globe = document.getElementById("globe");
+const bits = Array.from({length: 70}, () => ({ x: Math.random(), y: Math.random(), v: 0.0004 + Math.random()*0.0012, c: Math.random() < .5 ? "0" : "1" }));
+function drawGlobe(t) {
+  const r0 = globe.getBoundingClientRect(), d = devicePixelRatio || 1;
+  if (globe.width !== Math.round(r0.width*d) || globe.height !== Math.round(r0.height*d)) { globe.width = Math.round(r0.width*d); globe.height = Math.round(r0.height*d); }
+  const g = globe.getContext("2d"), w = globe.width, h = globe.height;
+  g.fillStyle = "#010a05"; g.fillRect(0,0,w,h);
+  // binary drift behind
+  g.font = `${12*d}px "Share Tech Mono",monospace`;
+  for (const b of bits) { b.y = (b.y + b.v) % 1; g.fillStyle = "rgba(180,255,210,.18)"; g.fillText(b.c, b.x*w, b.y*h); }
+  const R = Math.min(w,h)*0.38, cx = w/2, cy = h/2, rot = t*0.0006, tilt = 0.35;
+  const ct = Math.cos(tilt), st = Math.sin(tilt);
+  const proj = (lat, lon) => {
+    let x = Math.cos(lat)*Math.sin(lon + rot), y = Math.sin(lat), z = Math.cos(lat)*Math.cos(lon + rot);
+    const y2 = y*ct - z*st, z2 = y*st + z*ct;
+    return [cx + x*R, cy - y2*R, z2];
+  };
+  const seg = (pts) => { // draw back half dim, front half bright
+    for (const front of [false, true]) {
+      g.beginPath(); let pen = false;
+      for (const [x,y,z] of pts) { if ((z >= 0) === front) { pen ? g.lineTo(x,y) : g.moveTo(x,y); pen = true; } else pen = false; }
+      g.strokeStyle = front ? "#39ff88" : "rgba(57,255,136,.18)";
+      g.lineWidth = (front ? 2.2 : 1.2)*d; g.shadowColor = "#39ff88"; g.shadowBlur = front ? 12*d : 0;
+      g.stroke();
+    }
+  };
+  for (let i = -3; i <= 3; i++) { // latitudes
+    const lat = i*Math.PI/8, pts = [];
+    for (let k = 0; k <= 72; k++) pts.push(proj(lat, k/72*Math.PI*2));
+    seg(pts);
+  }
+  for (let j = 0; j < 12; j++) { // longitudes
+    const lon = j*Math.PI/6, pts = [];
+    for (let k = 0; k <= 48; k++) pts.push(proj(-Math.PI/2 + k/48*Math.PI, lon));
+    seg(pts);
+  }
+  g.shadowBlur = 0;
+}
+
+// ---------- Dialogue engine ----------
+const $ = id => document.getElementById(id);
+const S = { node: "start", line: 0, shown: "", typing: false };
+let typeTimer = null;
+
+function render() {
+  const n = DIALOGUE[S.node], c = CHARS[n.who];
+  $("who").textContent = c.name + ":";
+  $("pL").className = "panel " + (c.side === "L" ? "talk" : "quiet");
+  $("pR").className = "panel " + (c.side === "R" ? "talk" : "quiet");
+  $("choices").innerHTML = "";
+  $("hint").hidden = true;
+  typeLine(n.lines[S.line]);
+}
+function typeLine(full) {
+  clearInterval(typeTimer); S.typing = true; S.full = full; let i = 0; $("text").textContent = "";
+  typeTimer = setInterval(() => { i++; $("text").textContent = full.slice(0, i); if (i >= full.length) finishLine(); }, 28);
+}
+function finishLine() {
+  clearInterval(typeTimer); S.typing = false; $("text").textContent = S.full;
+  const n = DIALOGUE[S.node], last = S.line >= n.lines.length - 1;
+  if (last && n.choices) {
+    $("choices").innerHTML = n.choices.map((ch, i) => `<li><button data-i="${i}">${i+1}. ${ch.text}</button></li>`).join("");
+    $("choices").querySelector("button").focus();
+  } else $("hint").hidden = false;
+}
+function advance() {
+  if (S.typing) return finishLine();
+  const n = DIALOGUE[S.node];
+  if (S.line < n.lines.length - 1) { S.line++; return render(); }
+  if (n.choices) return; // waiting on a choice
+  go(n.next);
+}
+function go(id) { S.node = id; S.line = 0; render(); }
+function choose(i) { const ch = DIALOGUE[S.node].choices?.[i]; if (ch && !S.typing) go(ch.next); }
+
+$("choices").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { e.stopPropagation(); choose(+b.dataset.i); } });
+$("box").addEventListener("click", advance);
+addEventListener("keydown", e => {
+  if (/^[1-9]$/.test(e.key)) choose(+e.key - 1);
+  else if (e.key === " " || (e.key === "Enter" && !e.target.closest?.("button"))) { e.preventDefault(); advance(); }
+});
+
+$("nL").textContent = CHARS.vesna.name; $("nR").textContent = CHARS.kestrel.name;
+
+// ---------- Loop ----------
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function frame(t) {
+  const who = DIALOGUE[S.node].who;
+  drawGlobe(reduce ? 0 : t);
+  drawPortrait($("cL"), 1, S.typing && who === "vesna", t);
+  drawPortrait($("cR"), 2, S.typing && who === "kestrel", t);
+  $("fq").textContent = "CH 07." + String(44 + Math.round(Math.sin(t*0.002)*(S.typing ? 3 : 0))).padStart(2,"0");
+  requestAnimationFrame(frame);
+}
+render();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

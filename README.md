@@ -1,4 +1,4 @@
-# Uplink dialogue prototype
+# Human Genome Project
 
 A bare-bones prototype for a text-based game: a radio-call style dialogue screen with two placeholder character portraits, a spinning neon green wireframe globe between them, a typewriter text box and branching reply choices.
 

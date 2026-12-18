@@ -13,6 +13,7 @@ Open `index.html` in any browser. No build step.
 ## Controls
 
 - Space, Enter or click: advance the dialogue
+- Menu icon (top left) or Esc: Restart (back to the start of the call) or Quit (powers the screen off, back to the title)
 - 1, 2, 3 or click: pick a reply (arrow keys move between replies)
 
 ## Writing dialogue

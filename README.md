@@ -2,6 +2,10 @@
 
 A bare-bones prototype for a text-based game: a radio-call style dialogue screen with two placeholder character portraits, a spinning neon green wireframe globe between them, a typewriter text box and branching reply choices.
 
+## Title screen
+
+On open, a black CRT screen waits for a click or key (browsers need that before they allow sound). It then powers on, types glitchy green boot text with synthesized typewriter clicks, and shows the title. Press Enter to go to the dialogue. Edit `TITLE_LINES` in `index.html` to change the text; the last line is shown large.
+
 ## Run it
 
 Open `index.html` in any browser. No build step.

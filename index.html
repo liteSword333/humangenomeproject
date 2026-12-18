@@ -74,7 +74,7 @@ button{font:inherit}
 #tscreen{position:relative;width:min(1100px,94vw);height:min(700px,90vh);transform:scaleY(.004) scaleX(0);opacity:0}
 #tscreen.on{animation:crtOn .7s cubic-bezier(.2,.8,.2,1) forwards}
 @keyframes crtOn{0%{transform:scaleY(.004) scaleX(0);opacity:1;filter:brightness(4)}40%{transform:scaleY(.004) scaleX(1);filter:brightness(4)}100%{transform:none;opacity:1;filter:none}}
-#tscreen .frame{position:absolute;inset:0;border:1px solid var(--faint)}
+#tscreen .frame{position:absolute;inset:0;border:1px solid var(--faint);background:rgba(0,7,3,.86)}
 #tscreen .tl,#tscreen .tr,#tscreen .bl,#tscreen .br{position:absolute;width:26px;height:26px;border:2px solid var(--neon)}
 .tl{top:-2px;left:-2px;border-right:0!important;border-bottom:0!important}.tr{top:-2px;right:-2px;border-left:0!important;border-bottom:0!important}
 .bl{bottom:-2px;left:-2px;border-right:0!important;border-top:0!important}.br{bottom:-2px;right:-2px;border-left:0!important;border-top:0!important}
@@ -93,6 +93,13 @@ button{font:inherit}
   #game{height:auto;min-height:100%;grid-template-columns:1fr 1fr;grid-template-rows:auto 200px 240px auto auto auto;grid-template-areas:"head head" "pl pr" "globe globe" "talk talk" "opts opts" "foot foot"}
   #head .hide{display:none}#foot{grid-template-columns:1fr}#text{font-size:22px}
 }
+/* intro beats */
+#intro{position:absolute;inset:60px 6% 70px;display:grid;grid-template-rows:auto minmax(0,1fr);gap:18px;pointer-events:none}
+#cap{font:clamp(26px,4.4vw,48px)/1.1 VT323,monospace;color:var(--neon);text-shadow:0 0 6px #4dff9a,0 0 18px rgba(77,255,154,.6);min-height:1.1em;text-align:center}
+#fx{width:100%;height:100%;display:block}
+#skip{position:absolute;right:20px;bottom:12px;font-size:11px;color:var(--dim)}
+#tscreen.shake{animation:shake .45s steps(9) 1}
+@keyframes shake{0%,100%{transform:none}20%{transform:translate(-8px,5px)}40%{transform:translate(7px,-6px)}60%{transform:translate(-5px,-3px)}80%{transform:translate(4px,4px)}}
 @media(prefers-reduced-motion:reduce){#crt::after,.flick,#text::after,#hint,#prompt,#poweron{animation:none}#tscreen.on{animation:none;transform:none;opacity:1}}
 </style>
 </head>
@@ -135,6 +142,8 @@ button{font:inherit}
       <div class="frame"></div><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
       <div id="tbar"><span>PRODUCT INTERFACE // UPLINK</span><span>LAB TERMINAL ©1986</span></div>
       <div id="term"></div>
+      <div id="intro" hidden><div id="cap"></div><canvas id="fx"></canvas></div>
+      <div id="skip" hidden>CLICK TO SKIP</div>
       <div id="truler"></div>
       <div id="prompt"></div>
     </div>
@@ -407,6 +416,9 @@ async function boot() {
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { AC = null; }
   $("poweron").remove(); $("tscreen").classList.add("on"); sfxPowerOn();
   await sleep(900);
+  $("tscreen").style.cssText = "transform:none;opacity:1"; $("tscreen").classList.remove("on");
+  await intro();
+  $("intro").hidden = true; $("skip").hidden = true; phase = "booting";
   const done = [];
   for (let li = 0; li < TITLE_LINES.length; li++) {
     const big = li === TITLE_LINES.length - 1, line = TITLE_LINES[li];
@@ -426,6 +438,134 @@ async function boot() {
   $("prompt").textContent = "[ PRESS ENTER ]";
   (function loop(){ if (phase !== "ready") return; if (Math.random() < 0.35) glitch(); setTimeout(loop, 700 + Math.random()*1500); })();
 }
+// ---------- Intro sequence (before the title) ----------
+// Each beat: a caption typed out, then an animation on the #fx canvas.
+let skipIntro = false;
+const wait = ms => new Promise(r => { const t0 = performance.now(); (function f(){ if (skipIntro || performance.now() - t0 >= ms) r(); else requestAnimationFrame(f); })(); });
+const tween = (ms, fn) => new Promise(r => { const t0 = performance.now(); (function f(now){ const p = skipIntro ? 1 : Math.min(1, (now - t0)/ms); fn(p); if (p < 1) requestAnimationFrame(f); else r(); })(t0); });
+const easeOut = p => 1 - (1-p)**3, easeIn = p => p*p*p;
+async function typeCap(text, speed = 55) {
+  const cap = $("cap"); cap.textContent = "";
+  for (let i = 1; i <= text.length && !skipIntro; i++) { cap.textContent = text.slice(0, i); if (text[i-1] !== " ") sfxKey(0.7); await wait(speed); }
+  cap.textContent = text;
+}
+function sfxCrash() {
+  if (!AC) return;
+  const t = AC.currentTime, len = 0.6, buf = AC.createBuffer(1, AC.sampleRate*len, AC.sampleRate), dd = buf.getChannelData(0);
+  for (let i = 0; i < dd.length; i++) dd[i] = (Math.random()*2-1) * Math.pow(1 - i/dd.length, 2);
+  const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  src.buffer = buf; f.type = "lowpass"; f.frequency.setValueAtTime(3000, t); f.frequency.exponentialRampToValueAtTime(120, t+0.6);
+  g.gain.value = 0.5; src.connect(f).connect(g).connect(AC.destination); src.start(t);
+  const o = AC.createOscillator(), og = AC.createGain();
+  o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(30, t+0.5);
+  og.gain.setValueAtTime(0.25, t); og.gain.exponentialRampToValueAtTime(0.001, t+0.55);
+  o.connect(og).connect(AC.destination); o.start(t); o.stop(t+0.6);
+}
+function glow(g, d, blur = 10) { g.strokeStyle = g.fillStyle = NEON; g.shadowColor = NEON; g.shadowBlur = blur*d; }
+
+async function beatGraph() {
+  const cv = $("fx");
+  // data: gentle wobble down, then a cliff that punches through the x axis
+  const pts = [[0,.12],[.08,.18],[.16,.15],[.25,.24],[.33,.38],[.42,.32],[.52,.45],[.62,.5],[.7,.48],[.78,.72],[.86,1.32]];
+  let crashAt = null; const debris = [];
+  const draw = (p, now) => {
+    const [g, w, h, d] = fit(cv);
+    g.clearRect(0,0,w,h);
+    const L = Math.min(w*.12, 70*d), B = h*.74, T = h*.06, R = w*.94, X = x => L + x*(R-L), Y = y => T + y*(B-T);
+    g.lineWidth = 2*d; glow(g, d, 6);
+    // axes (x axis cracks open once hit)
+    g.beginPath(); g.moveTo(L, T); g.lineTo(L, B); g.stroke();
+    const hit = X(.81);
+    g.beginPath();
+    if (crashAt) { g.moveTo(L, B); g.lineTo(hit - 14*d, B); g.lineTo(hit - 6*d, B + 7*d); g.moveTo(hit + 8*d, B - 6*d); g.lineTo(hit + 16*d, B); g.lineTo(R, B); }
+    else { g.moveTo(L, B); g.lineTo(R, B); }
+    g.stroke();
+    g.shadowBlur = 0; g.font = `${11*d}px "Share Tech Mono",monospace`;
+    for (let i = 0; i <= 4; i++) { const y = T + (B-T)*i/4; g.fillRect(L - 6*d, y, 6*d, 1*d); g.fillText(String(2.4 - i*0.6).slice(0,3), L - 34*d, y + 4*d); }
+    ["2025","2035","2045","2055","2065"].forEach((yr, i) => { const x = L + (R-L)*i/4; g.fillRect(x, B, 1*d, 6*d); g.fillText(yr, x - 14*d, B + 20*d); });
+    g.save(); g.translate(14*d, (T+B)/2); g.rotate(-Math.PI/2); g.fillText("BIRTHS PER WOMAN", -50*d, 0); g.restore();
+    // line, drawn up to progress p along its length
+    const segs = []; let total = 0;
+    for (let i = 1; i < pts.length; i++) { const a = pts[i-1], b = pts[i], l = Math.hypot(X(b[0])-X(a[0]), Y(b[1])-Y(a[1])); segs.push([a, b, l]); total += l; }
+    let left = p*total, tip = [X(pts[0][0]), Y(pts[0][1])], ang = 0;
+    g.lineWidth = 3*d; glow(g, d, 14); g.lineJoin = "round";
+    g.beginPath(); g.moveTo(...tip);
+    for (const [a, b, l] of segs) {
+      const f = Math.min(1, left / l); if (f <= 0) break;
+      const x = X(a[0]) + (X(b[0])-X(a[0]))*f, y = Y(a[1]) + (Y(b[1])-Y(a[1]))*f;
+      ang = Math.atan2(Y(b[1])-Y(a[1]), X(b[0])-X(a[0])); g.lineTo(x, y); tip = [x, y]; left -= l;
+    }
+    g.stroke();
+    // arrow head
+    g.beginPath(); g.moveTo(tip[0] + Math.cos(ang)*12*d, tip[1] + Math.sin(ang)*12*d);
+    g.lineTo(tip[0] + Math.cos(ang+2.5)*14*d, tip[1] + Math.sin(ang+2.5)*14*d);
+    g.lineTo(tip[0] + Math.cos(ang-2.5)*14*d, tip[1] + Math.sin(ang-2.5)*14*d); g.closePath(); g.fill();
+    // crash moment
+    if (!crashAt && tip[1] >= B) {
+      crashAt = now; sfxCrash(); glitch();
+      const ts = $("tscreen"); ts.classList.remove("shake"); void ts.offsetWidth; ts.classList.add("shake");
+      for (let i = 0; i < 26; i++) debris.push({ x: hit, y: B, vx: (Math.random()-.5)*7*d, vy: (-Math.random()*6 - 1)*d, s: (2 + Math.random()*4)*d });
+    }
+    if (crashAt) {
+      g.shadowBlur = 6*d;
+      for (const k of debris) { k.x += k.vx; k.y += k.vy; k.vy += 0.35*d; g.fillRect(k.x, k.y, k.s, k.s*0.5); }
+      const fl = Math.max(0, 1 - (now - crashAt)/250); if (fl) { g.globalAlpha = fl*0.5; g.fillRect(0,0,w,h); g.globalAlpha = 1; }
+    }
+    g.shadowBlur = 0;
+  };
+  await typeCap("With birth rates approaching zero...");
+  await wait(300);
+  await tween(3200, p => draw(p < .7 ? p/.7*.72 : .72 + easeIn((p-.7)/.3)*.28, performance.now()));
+  await tween(900, () => draw(1, performance.now()));   // let debris fall
+  await wait(900);
+}
+
+async function beatRuler() {
+  const cv = $("fx");
+  const TARGET = 5.8; let lastInch = 0;
+  const draw = len => {
+    const [g, w, h, d] = fit(cv);
+    g.clearRect(0,0,w,h);
+    const inch = Math.min((w*.86)/7, 110*d), x0 = (w - inch*7)/2 + inch*.25, y0 = h*.3, rh = Math.min(h*.32, inch*1.1);
+    // faint 6" target marker
+    const x6 = x0 + inch*6;
+    g.setLineDash([4*d, 5*d]); g.strokeStyle = "rgba(77,255,154,.35)"; g.lineWidth = 1*d;
+    g.beginPath(); g.moveTo(x6, y0 - 24*d); g.lineTo(x6, y0 + rh + 24*d); g.stroke(); g.setLineDash([]);
+    g.font = `${12*d}px "Share Tech Mono",monospace`; g.fillStyle = "rgba(77,255,154,.5)"; g.fillText('6"', x6 - 7*d, y0 - 30*d);
+    // ruler body
+    const bw = Math.max(2*d, len*inch);
+    glow(g, d, 10); g.lineWidth = 2*d; g.strokeRect(x0, y0, bw, rh);
+    g.shadowBlur = 4*d; g.lineWidth = 1*d;
+    for (let i = 0; i <= Math.floor(len*16); i++) {
+      const x = x0 + i*inch/16, th = i%16===0 ? rh*.55 : i%8===0 ? rh*.38 : i%4===0 ? rh*.26 : i%2===0 ? rh*.18 : rh*.11;
+      g.fillRect(x, y0, 1*d, th);
+      if (i%16===0 && i) { g.font = `${16*d}px "Share Tech Mono",monospace`; g.fillText(String(i/16), x - 4*d, y0 + rh*.8); }
+    }
+    g.shadowBlur = 0;
+    // readout
+    g.font = `${20*d}px VT323,monospace`; g.fillStyle = NEON;
+    g.fillText(`LENGTH: ${len.toFixed(2)} in`, x0, y0 + rh + 44*d);
+    const inchNow = Math.floor(len); if (inchNow > lastInch) { lastInch = inchNow; sfxTick(1.4, 0.8); }
+  };
+  await typeCap("desperate measures were needed");
+  await wait(300);
+  await tween(2600, p => draw(easeOut(p)*5.55));
+  await wait(350);
+  await tween(700, p => draw(5.55 + easeOut(p)*0.2));       // strains...
+  await wait(250);
+  await tween(400, p => draw(5.75 + easeOut(p)*(TARGET - 5.75)));   // ...and stops short
+  sfxTick(1, 0.5);
+  await wait(1600);
+}
+
+async function intro() {
+  phase = "intro"; skipIntro = false;
+  $("intro").hidden = false; $("skip").hidden = false;
+  await beatGraph();
+  if (!skipIntro) { $("cap").textContent = ""; await beatRuler(); }
+  $("cap").textContent = ""; const [g, w, h] = fit($("fx")); g.clearRect(0,0,w,h);
+}
+
 function paint(done, current, big) {
   const esc = t => t.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]);
   let h = done.map(l => l.big ? `<span class="big">${esc(l.text)}</span>` : esc(l.text) + "\n").join("");
@@ -441,6 +581,7 @@ function enterGame() {
 }
 function titleInput(e) {
   if (phase === "off") boot();
+  else if (phase === "intro") skipIntro = true;
   else if (phase === "ready" && (e.type !== "keydown" || e.key === "Enter" || e.key === " ")) enterGame();
 }
 $("title").addEventListener("click", titleInput);

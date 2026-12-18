@@ -4,7 +4,7 @@ A bare-bones prototype for a text-based game: a radio-call style dialogue screen
 
 ## Title screen
 
-On open, a black CRT screen waits for a click or key (browsers need that before they allow sound). It then powers on, types glitchy green boot text with synthesized typewriter clicks, and shows the title. Press Enter to go to the dialogue. Edit `TITLE_LINES` in `index.html` to change the text; the last line is shown large.
+On open, a black CRT screen waits for a click or key (browsers need that before they allow sound). It then powers on and plays the intro beats (falling birth-rate graph that crashes through the axis, then a ruler that stops just short of 6 inches; click to skip), types glitchy green boot text with synthesized typewriter clicks, and shows the title. Press Enter to go to the dialogue. Edit `TITLE_LINES` in `index.html` to change the text; the last line is shown large.
 
 ## Run it
 
